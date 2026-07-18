@@ -1,26 +1,26 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createTemplate, updateTemplate } from "../lib/templates";
-import { addCategory } from "../lib/categories";
-import { CATEGORY_COLOR_KEYS } from "../lib/colors";
-import { deleteImageById, uploadTemplateImage } from "../lib/images";
-import type { Category, Template, TemplateKind } from "../lib/types";
-import { useToast } from "./Toast";
-import { Modal } from "./Modal";
-import { TagInput } from "./TagInput";
+import { useEffect, useRef, useState, type FormEvent } from "react"
+import { createTemplate, updateTemplate } from "../lib/templates"
+import { addCategory } from "../lib/categories"
+import { CATEGORY_COLOR_KEYS } from "../lib/colors"
+import { deleteImageById, uploadTemplateImage } from "../lib/images"
+import type { Category, Template, TemplateKind } from "../lib/types"
+import { useToast } from "./Toast"
+import { Modal } from "./Modal"
+import { TagInput } from "./TagInput"
 import {
   ImageAttachmentsField,
   type PendingImage,
-} from "./ImageAttachmentsField";
-import { PlusIcon, XIcon } from "./icons";
+} from "./ImageAttachmentsField"
+import { PlusIcon, XIcon } from "./icons"
 
-const ADD_CATEGORY_VALUE = "__add_category__";
-const ADD_SUBCATEGORY_VALUE = "__add_subcategory__";
+const ADD_CATEGORY_VALUE = "__add_category__"
+const ADD_SUBCATEGORY_VALUE = "__add_subcategory__"
 
 interface TemplateFormModalProps {
   /** When set, the modal edits this template; otherwise it creates a new one. */
-  template: Template | null;
-  categories: Category[];
-  onClose: () => void;
+  template: Template | null
+  categories: Category[]
+  onClose: () => void
 }
 
 export function TemplateFormModal({
@@ -28,139 +28,140 @@ export function TemplateFormModal({
   categories,
   onClose,
 }: TemplateFormModalProps) {
-  const showToast = useToast();
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const showToast = useToast()
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
 
-  const topCategories = categories.filter((c) => !c.parentId);
+  const topCategories = categories.filter((c) => !c.parentId)
 
-  const [title, setTitle] = useState(template?.title ?? "");
-  const [kind, setKind] = useState<TemplateKind>(template?.kind ?? "single");
+  const [title, setTitle] = useState(template?.title ?? "")
+  const [kind, setKind] = useState<TemplateKind>(template?.kind ?? "single")
   const [category, setCategory] = useState(
-    template?.category ?? topCategories[0]?.name ?? ""
-  );
-  const [subcategory, setSubcategory] = useState(template?.subcategory ?? "");
-  const [addingCategory, setAddingCategory] = useState(false);
-  const [newCategoryName, setNewCategoryName] = useState("");
-  const [addingSubcategory, setAddingSubcategory] = useState(false);
-  const [newSubcategoryName, setNewSubcategoryName] = useState("");
+    template?.category ?? topCategories[0]?.name ?? "",
+  )
+  const [subcategory, setSubcategory] = useState(template?.subcategory ?? "")
+  const [addingCategory, setAddingCategory] = useState(false)
+  const [newCategoryName, setNewCategoryName] = useState("")
+  const [addingSubcategory, setAddingSubcategory] = useState(false)
+  const [newSubcategoryName, setNewSubcategoryName] = useState("")
 
-  const parentCategory = topCategories.find((c) => c.name === category);
+  const parentCategory = topCategories.find((c) => c.name === category)
   const subcategories = categories.filter(
-    (c) => c.parentId && c.parentId === parentCategory?.id
-  );
-  const [body, setBody] = useState(template?.body ?? "");
-  const [note, setNote] = useState(template?.note ?? "");
-  const [tags, setTags] = useState<string[]>(template?.tags ?? []);
+    (c) => c.parentId && c.parentId === parentCategory?.id,
+  )
+  const [body, setBody] = useState(template?.body ?? "")
+  const [note, setNote] = useState(template?.note ?? "")
+  const [tags, setTags] = useState<string[]>(template?.tags ?? [])
   const [existingIds, setExistingIds] = useState<string[]>(
-    template?.imageIds ?? []
-  );
-  const [removedIds, setRemovedIds] = useState<string[]>([]);
-  const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+    template?.imageIds ?? [],
+  )
+  const [removedIds, setRemovedIds] = useState<string[]>([])
+  const [pendingImages, setPendingImages] = useState<PendingImage[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   // Release object URLs when the modal unmounts.
   useEffect(() => {
     return () => {
-      pendingImages.forEach((p) => URL.revokeObjectURL(p.previewUrl));
-    };
+      pendingImages.forEach((p) => URL.revokeObjectURL(p.previewUrl))
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [])
 
   const addFiles = (files: FileList | null) => {
-    if (!files) return;
-    const images = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (!files) return
+    const images = Array.from(files).filter((f) => f.type.startsWith("image/"))
     setPendingImages((prev) => [
       ...prev,
-      ...images.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })),
-    ]);
-  };
+      ...images.map((file) => ({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      })),
+    ])
+  }
 
   /** Replaces the textarea selection with `build(selectedText)` and refocuses. */
   const insertAtSelection = (build: (selected: string) => string) => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const inserted = build(body.slice(start, end));
-    setBody(body.slice(0, start) + inserted + body.slice(end));
+    const el = bodyRef.current
+    if (!el) return
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const inserted = build(body.slice(start, end))
+    setBody(body.slice(0, start) + inserted + body.slice(end))
     requestAnimationFrame(() => {
-      el.focus();
-      const cursor = start + inserted.length;
-      el.setSelectionRange(cursor, cursor);
-    });
-  };
+      el.focus()
+      const cursor = start + inserted.length
+      el.setSelectionRange(cursor, cursor)
+    })
+  }
 
   const onAddSubcategory = async () => {
-    const name = newSubcategoryName.trim();
-    if (!name || !parentCategory) return;
+    const name = newSubcategoryName.trim()
+    if (!name || !parentCategory) return
     const existing = subcategories.find(
-      (c) => c.name.toLowerCase() === name.toLowerCase()
-    );
+      (c) => c.name.toLowerCase() === name.toLowerCase(),
+    )
     if (existing) {
-      setSubcategory(existing.name);
+      setSubcategory(existing.name)
     } else {
       try {
-        await addCategory(
-          name,
-          CATEGORY_COLOR_KEYS[0],
-          parentCategory.id
-        );
-        setSubcategory(name);
-        showToast(`Subcategory "${name}" added`);
+        await addCategory(name, CATEGORY_COLOR_KEYS[0], parentCategory.id)
+        setSubcategory(name)
+        showToast(`Subcategory "${name}" added`)
       } catch {
-        showToast("Adding subcategory failed — try again", "error");
-        return;
+        showToast("Adding subcategory failed — try again", "error")
+        return
       }
     }
-    setNewSubcategoryName("");
-    setAddingSubcategory(false);
-  };
+    setNewSubcategoryName("")
+    setAddingSubcategory(false)
+  }
 
   const onAddCategory = async () => {
-    const name = newCategoryName.trim();
-    if (!name) return;
+    const name = newCategoryName.trim()
+    if (!name) return
     const existing = topCategories.find(
-      (c) => c.name.toLowerCase() === name.toLowerCase()
-    );
+      (c) => c.name.toLowerCase() === name.toLowerCase(),
+    )
     if (existing) {
-      setCategory(existing.name);
-      setSubcategory("");
+      setCategory(existing.name)
+      setSubcategory("")
     } else {
       try {
         // Auto-assign the next palette color; it can be changed in Manage categories.
         await addCategory(
           name,
-          CATEGORY_COLOR_KEYS[topCategories.length % CATEGORY_COLOR_KEYS.length]
-        );
-        setCategory(name);
-        setSubcategory("");
-        showToast(`Category "${name}" added`);
+          CATEGORY_COLOR_KEYS[
+            topCategories.length % CATEGORY_COLOR_KEYS.length
+          ],
+        )
+        setCategory(name)
+        setSubcategory("")
+        showToast(`Category "${name}" added`)
       } catch {
-        showToast("Adding category failed — try again", "error");
-        return;
+        showToast("Adding category failed — try again", "error")
+        return
       }
     }
-    setNewCategoryName("");
-    setAddingCategory(false);
-  };
+    setNewCategoryName("")
+    setAddingCategory(false)
+  }
 
   const onSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+    e.preventDefault()
     if (!title.trim() || !body.trim()) {
-      setError("Title and body are required.");
-      return;
+      setError("Title and body are required.")
+      return
     }
     if (!category) {
-      setError("Pick or add a category first.");
-      return;
+      setError("Pick or add a category first.")
+      return
     }
-    setError(null);
-    setSaving(true);
+    setError(null)
+    setSaving(true)
     try {
       const uploadedIds = await Promise.all(
-        pendingImages.map((p) => uploadTemplateImage(p.file))
-      );
+        pendingImages.map((p) => uploadTemplateImage(p.file)),
+      )
       const input = {
         title: title.trim(),
         kind,
@@ -170,25 +171,25 @@ export function TemplateFormModal({
         note: note.trim(),
         tags,
         imageIds: [...existingIds, ...uploadedIds],
-      };
+      }
       if (template) {
-        await updateTemplate(template.id, input);
+        await updateTemplate(template.id, input)
       } else {
-        await createTemplate(input);
+        await createTemplate(input)
       }
       // Clean up images the user removed from an existing template.
-      await Promise.allSettled(removedIds.map(deleteImageById));
-      showToast(template ? "Template updated" : "Template created");
-      onClose();
+      await Promise.allSettled(removedIds.map(deleteImageById))
+      showToast(template ? "Template updated" : "Template created")
+      onClose()
     } catch (err) {
       setError(
         err instanceof Error && err.message
           ? err.message
-          : "Saving failed. Please check your connection and try again."
-      );
-      setSaving(false);
+          : "Saving failed. Please check your connection and try again.",
+      )
+      setSaving(false)
     }
-  };
+  }
 
   return (
     <Modal
@@ -198,7 +199,10 @@ export function TemplateFormModal({
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label htmlFor="tpl-title" className="mb-1 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="tpl-title"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
               Title
             </label>
             <input
@@ -211,7 +215,10 @@ export function TemplateFormModal({
             />
           </div>
           <div>
-            <label htmlFor="tpl-category" className="mb-1 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="tpl-category"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
               Category
             </label>
             {addingCategory ? (
@@ -221,8 +228,8 @@ export function TemplateFormModal({
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      e.preventDefault();
-                      void onAddCategory();
+                      e.preventDefault()
+                      void onAddCategory()
                     }
                   }}
                   autoFocus
@@ -241,8 +248,8 @@ export function TemplateFormModal({
                   type="button"
                   aria-label="Cancel adding category"
                   onClick={() => {
-                    setAddingCategory(false);
-                    setNewCategoryName("");
+                    setAddingCategory(false)
+                    setNewCategoryName("")
                   }}
                   className="rounded-lg border border-slate-300 px-3 text-slate-500 transition hover:bg-slate-50"
                 >
@@ -255,19 +262,20 @@ export function TemplateFormModal({
                 value={category}
                 onChange={(e) => {
                   if (e.target.value === ADD_CATEGORY_VALUE) {
-                    setAddingCategory(true);
+                    setAddingCategory(true)
                   } else {
-                    setCategory(e.target.value);
-                    setSubcategory("");
-                    setAddingSubcategory(false);
+                    setCategory(e.target.value)
+                    setSubcategory("")
+                    setAddingSubcategory(false)
                   }
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
               >
                 {/* Keep an unknown current value selectable (e.g. category renamed elsewhere). */}
-                {category && !topCategories.some((c) => c.name === category) && (
-                  <option value={category}>{category}</option>
-                )}
+                {category &&
+                  !topCategories.some((c) => c.name === category) && (
+                    <option value={category}>{category}</option>
+                  )}
                 {topCategories.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
@@ -278,7 +286,10 @@ export function TemplateFormModal({
             )}
           </div>
           <div>
-            <label htmlFor="tpl-subcategory" className="mb-1 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="tpl-subcategory"
+              className="mb-1 block text-sm font-medium text-slate-700"
+            >
               Subcategory{" "}
               <span className="font-normal text-slate-400">(optional)</span>
             </label>
@@ -289,8 +300,8 @@ export function TemplateFormModal({
                   onChange={(e) => setNewSubcategoryName(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      e.preventDefault();
-                      void onAddSubcategory();
+                      e.preventDefault()
+                      void onAddSubcategory()
                     }
                   }}
                   autoFocus
@@ -309,8 +320,8 @@ export function TemplateFormModal({
                   type="button"
                   aria-label="Cancel adding subcategory"
                   onClick={() => {
-                    setAddingSubcategory(false);
-                    setNewSubcategoryName("");
+                    setAddingSubcategory(false)
+                    setNewSubcategoryName("")
                   }}
                   className="rounded-lg border border-slate-300 px-3 text-slate-500 transition hover:bg-slate-50"
                 >
@@ -323,9 +334,9 @@ export function TemplateFormModal({
                 value={subcategory}
                 onChange={(e) => {
                   if (e.target.value === ADD_SUBCATEGORY_VALUE) {
-                    setAddingSubcategory(true);
+                    setAddingSubcategory(true)
                   } else {
-                    setSubcategory(e.target.value);
+                    setSubcategory(e.target.value)
                   }
                 }}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
@@ -388,7 +399,10 @@ export function TemplateFormModal({
 
         <div>
           <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-            <label htmlFor="tpl-body" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="tpl-body"
+              className="block text-sm font-medium text-slate-700"
+            >
               {kind === "group" ? "Items — one per line" : "Body"}
             </label>
             <div className="flex gap-1.5">
@@ -407,7 +421,7 @@ export function TemplateFormModal({
                 title="Insert a dropdown of wordings (select text first to make it the first option)"
                 onClick={() =>
                   insertAtSelection(
-                    (sel) => `{{${sel || "first option"} | second option}}`
+                    (sel) => `{{${sel || "first option"} | second option}}`,
                   )
                 }
                 className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
@@ -424,23 +438,30 @@ export function TemplateFormModal({
             rows={9}
             placeholder={
               kind === "group"
-                ? "E-DOC NEW {{DATE}} (INSURED COPY)\nE-DOC NEW {{DATE}} (BROKER COPY)\nE-DOC NEW {{DATE}} (MORTGAGEE COPY)\nBILLING NOTICE - {{DATE}}"
+                ? "CARRIER1 NB EFF {{DATE}}\nCARRIER1 RWL EFF {{DATE}}\nCARRIER1 CNX EFF {{DATE}}\nNOTICE EFF {{DATE}}"
                 : "Hi {{underwriter name}},\n\nPlease find attached…"
             }
             className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            <code className="rounded bg-slate-100 px-1 py-0.5">{"{{insured name}}"}</code>{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5">
+              {"{{insured name}}"}
+            </code>{" "}
             asks you to type a value when copying
             {kind === "group" && " (once, applied to every line)"}.{" "}
-            <code className="rounded bg-slate-100 px-1 py-0.5">{"{{Hi | Hello | Good day}}"}</code>{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5">
+              {"{{Hi | Hello | Good day}}"}
+            </code>{" "}
             shows a dropdown to pick one wording — so one template covers all
             its small variations.
           </p>
         </div>
 
         <div>
-          <label htmlFor="tpl-note" className="mb-1 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="tpl-note"
+            className="mb-1 block text-sm font-medium text-slate-700"
+          >
             Usage note{" "}
             <span className="font-normal text-slate-400">(optional)</span>
           </label>
@@ -453,13 +474,15 @@ export function TemplateFormModal({
             className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Shown when you hover the template in the list — a reminder of how
-            or when to use it.
+            Shown when you hover the template in the list — a reminder of how or
+            when to use it.
           </p>
         </div>
 
         <div>
-          <span className="mb-1 block text-sm font-medium text-slate-700">Tags</span>
+          <span className="mb-1 block text-sm font-medium text-slate-700">
+            Tags
+          </span>
           <TagInput tags={tags} onChange={setTags} />
         </div>
 
@@ -471,21 +494,24 @@ export function TemplateFormModal({
             existingIds={existingIds}
             pending={pendingImages}
             onRemoveExisting={(id) => {
-              setExistingIds((prev) => prev.filter((i) => i !== id));
-              setRemovedIds((prev) => [...prev, id]);
+              setExistingIds((prev) => prev.filter((i) => i !== id))
+              setRemovedIds((prev) => [...prev, id])
             }}
             onRemovePending={(previewUrl) => {
-              URL.revokeObjectURL(previewUrl);
+              URL.revokeObjectURL(previewUrl)
               setPendingImages((prev) =>
-                prev.filter((p) => p.previewUrl !== previewUrl)
-              );
+                prev.filter((p) => p.previewUrl !== previewUrl),
+              )
             }}
             onAddFiles={addFiles}
           />
         </div>
 
         {error && (
-          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          <p
+            role="alert"
+            className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+          >
             {error}
           </p>
         )}
@@ -504,14 +530,10 @@ export function TemplateFormModal({
             disabled={saving}
             className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
           >
-            {saving
-              ? "Saving…"
-              : template
-                ? "Save changes"
-                : "Create template"}
+            {saving ? "Saving…" : template ? "Save changes" : "Create template"}
           </button>
         </div>
       </form>
     </Modal>
-  );
+  )
 }
