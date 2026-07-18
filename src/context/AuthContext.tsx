@@ -1,0 +1,39 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { auth } from "../lib/firebase";
+
+interface AuthState {
+  user: User | null;
+  /** True until Firebase resolves the initial auth state. */
+  initializing: boolean;
+}
+
+const AuthContext = createContext<AuthState>({
+  user: null,
+  initializing: true,
+});
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>({
+    user: null,
+    initializing: true,
+  });
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (user) =>
+      setState({ user, initializing: false })
+    );
+  }, []);
+
+  return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+  return useContext(AuthContext);
+}
