@@ -11,6 +11,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { ownerStamp } from "./ownership";
 import { deleteImageById } from "./images";
 import type { Note, NoteInput } from "./types";
 
@@ -34,6 +35,7 @@ export function subscribeNotes(
 export async function createNote(input: NoteInput): Promise<void> {
   await addDoc(notesCol, {
     ...input,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

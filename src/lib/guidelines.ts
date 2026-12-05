@@ -9,6 +9,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { ownerStamp } from "./ownership";
 import { deleteImageById } from "./images";
 import type { Guideline, GuidelineInput } from "./types";
 
@@ -37,6 +38,7 @@ export function subscribeGuidelines(
 export async function createGuideline(input: GuidelineInput): Promise<void> {
   await addDoc(guidelinesCol, {
     ...input,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

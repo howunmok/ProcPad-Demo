@@ -1,4 +1,5 @@
 import type { Timestamp } from "firebase/firestore";
+import type { Owned } from "./ownership";
 
 /* --------------------------------- Categories --------------------------------- */
 
@@ -26,7 +27,7 @@ export interface Category {
 
 export type TemplateKind = "single" | "group";
 
-export interface Template {
+export interface Template extends Owned {
   id: string;
   title: string;
   /**
@@ -37,10 +38,23 @@ export interface Template {
    */
   kind?: TemplateKind;
   body: string;
+  /**
+   * True when `body` is rich-text HTML (bold/italic/underline/lists/indent)
+   * rather than plain text. Only used for kind "single" — group items and
+   * the email title are always plain text. Absent on old docs.
+   */
+  bodyIsHtml?: boolean;
   /** Name of a document in the `categories` collection. */
   category: string;
   /** Optional subcategory name (a child of `category`); "" when none. */
   subcategory: string;
+  /**
+   * When true, the template has a separate email title (subject line),
+   * copied independently from the body via a two-part copy dialog.
+   */
+  hasEmailTitle?: boolean;
+  /** The email title/subject text; meaningful only when hasEmailTitle is true. */
+  emailTitle?: string;
   /** Procedure/usage reminder shown on hover and when the row is expanded. */
   note: string;
   tags: string[];
@@ -51,11 +65,14 @@ export interface Template {
   updatedAt: Timestamp | null;
 }
 
-export type TemplateInput = Omit<Template, "id" | "createdAt" | "updatedAt">;
+export type TemplateInput = Omit<
+  Template,
+  "id" | "ownerId" | "createdAt" | "updatedAt"
+>;
 
 /* ---------------------------------- Contacts ---------------------------------- */
 
-export interface Contact {
+export interface Contact extends Owned {
   id: string;
   /** Optional — a contact needs a name or a company, not necessarily both. */
   name: string;
@@ -68,19 +85,33 @@ export interface Contact {
   updatedAt: Timestamp | null;
 }
 
-export type ContactInput = Omit<Contact, "id" | "createdAt" | "updatedAt">;
+export type ContactInput = Omit<
+  Contact,
+  "id" | "ownerId" | "createdAt" | "updatedAt"
+>;
 
-/** What to show as the contact's primary line. */
+/**
+ * The contact's primary line: the company, so the directory reads A–Z by
+ * company with each company's underwriters together. Falls back to the
+ * person's name for contacts without a company.
+ */
 export function contactDisplayName(contact: Contact): string {
-  return contact.name || contact.company;
+  return contact.company || contact.name;
+}
+
+/** The underwriter's name when it's shown under the company; "" otherwise. */
+export function contactSecondaryName(contact: Contact): string {
+  return contact.company ? contact.name : "";
 }
 
 /* --------------------------------- Guidelines --------------------------------- */
 
-export interface Guideline {
+export interface Guideline extends Owned {
   id: string;
   title: string;
   body: string;
+  /** True when `body` is rich-text HTML rather than plain text. */
+  bodyIsHtml?: boolean;
   tags: string[];
   /** Ids of documents in the `images` collection. */
   imageIds: string[];
@@ -88,7 +119,10 @@ export interface Guideline {
   updatedAt: Timestamp | null;
 }
 
-export type GuidelineInput = Omit<Guideline, "id" | "createdAt" | "updatedAt">;
+export type GuidelineInput = Omit<
+  Guideline,
+  "id" | "ownerId" | "createdAt" | "updatedAt"
+>;
 
 /* ------------------------------------ Tasks ----------------------------------- */
 
@@ -125,7 +159,7 @@ export const TASK_PRIORITIES = ["High", "Medium", "Low"] as const;
 
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
-export interface Task {
+export interface Task extends Owned {
   id: string;
   title: string;
   description: string;
@@ -141,7 +175,10 @@ export interface Task {
   updatedAt: Timestamp | null;
 }
 
-export type TaskInput = Omit<Task, "id" | "createdAt" | "updatedAt">;
+export type TaskInput = Omit<
+  Task,
+  "id" | "ownerId" | "createdAt" | "updatedAt"
+>;
 
 /* ------------------------------------ Notes ----------------------------------- */
 
@@ -156,7 +193,7 @@ export interface NoteTypeDoc {
   createdAt: Timestamp | null;
 }
 
-export interface Note {
+export interface Note extends Owned {
   id: string;
   /** Name of a document in the `noteTypes` collection. */
   type: string;
@@ -164,6 +201,8 @@ export interface Note {
   date: string;
   title: string;
   body: string;
+  /** True when `body` is rich-text HTML rather than plain text. */
+  bodyIsHtml?: boolean;
   tags: string[];
   /** Ids of documents in the `images` collection; may be absent on old docs. */
   imageIds?: string[];
@@ -171,4 +210,7 @@ export interface Note {
   updatedAt: Timestamp | null;
 }
 
-export type NoteInput = Omit<Note, "id" | "createdAt" | "updatedAt">;
+export type NoteInput = Omit<
+  Note,
+  "id" | "ownerId" | "createdAt" | "updatedAt"
+>;

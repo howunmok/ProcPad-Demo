@@ -4,6 +4,7 @@ import type { Contact } from "../lib/types";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { TagInput } from "./TagInput";
+import { FORM_INPUT_CLASS } from "./formStyles";
 
 interface ContactFormModalProps {
   contact: Contact | null;
@@ -52,27 +53,10 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
     }
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
-
   return (
     <Modal title={contact ? "Edit contact" : "New contact"} onClose={onClose} maxWidth="max-w-xl">
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="ct-name" className="mb-1 block text-sm font-medium text-slate-700">
-              Name{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
-            </label>
-            <input
-              id="ct-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Jane Underwriter"
-              autoFocus
-              className={inputClass}
-            />
-          </div>
           <div>
             <label htmlFor="ct-company" className="mb-1 block text-sm font-medium text-slate-700">
               Company
@@ -82,7 +66,21 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
               value={company}
               onChange={(e) => setCompany(e.target.value)}
               placeholder="Intact, Aviva…"
-              className={inputClass}
+              autoFocus
+              className={FORM_INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="ct-name" className="mb-1 block text-sm font-medium text-slate-700">
+              Underwriter name{" "}
+              <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <input
+              id="ct-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Jane Underwriter"
+              className={FORM_INPUT_CLASS}
             />
           </div>
           <div>
@@ -95,7 +93,7 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="jane@insurer.com"
-              className={inputClass}
+              className={FORM_INPUT_CLASS}
             />
           </div>
           <div>
@@ -108,7 +106,7 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="416-555-0123 ext. 200"
-              className={inputClass}
+              className={FORM_INPUT_CLASS}
             />
           </div>
         </div>
@@ -134,7 +132,7 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
             placeholder="Preferences, turnaround times, portfolio details…"
-            className={`${inputClass} resize-y`}
+            className={`${FORM_INPUT_CLASS} resize-y`}
           />
         </div>
 
@@ -149,14 +147,14 @@ export function ContactFormModal({ contact, onClose }: ContactFormModalProps) {
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-all duration-150 hover:bg-indigo-700 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-60"
           >
             {saving ? "Saving…" : contact ? "Save changes" : "Add contact"}
           </button>

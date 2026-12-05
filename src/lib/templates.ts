@@ -11,6 +11,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { ownerStamp } from "./ownership";
 import { deleteImageById } from "./images";
 import type { Template, TemplateInput } from "./types";
 
@@ -37,6 +38,7 @@ export function subscribeTemplates(
 export async function createTemplate(input: TemplateInput): Promise<void> {
   await addDoc(templatesCol, {
     ...input,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

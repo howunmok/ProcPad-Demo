@@ -2,14 +2,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import { createNote, updateNote } from "../lib/notes";
 import { addNoteType } from "../lib/noteTypes";
 import { deleteImageById, uploadTemplateImage } from "../lib/images";
+import { plainTextToHtml, sanitizeRichHtml } from "../lib/richText";
 import type { Note, NoteTypeDoc } from "../lib/types";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { TagInput } from "./TagInput";
+import { RichTextEditor } from "./RichTextEditor";
 import {
   ImageAttachmentsField,
   type PendingImage,
 } from "./ImageAttachmentsField";
+import { FORM_INPUT_CLASS } from "./formStyles";
 import { PlusIcon, XIcon } from "./icons";
 
 const ADD_TYPE_VALUE = "__add_type__";
@@ -24,10 +27,17 @@ function todayISO(): string {
 interface NoteFormModalProps {
   note: Note | null;
   noteTypes: NoteTypeDoc[];
+  /** Whether to offer "Add new type" — the note-type list is admin-only. */
+  canAddTypes: boolean;
   onClose: () => void;
 }
 
-export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) {
+export function NoteFormModal({
+  note,
+  noteTypes,
+  canAddTypes,
+  onClose,
+}: NoteFormModalProps) {
   const showToast = useToast();
 
   const [type, setType] = useState(note?.type ?? noteTypes[0]?.name ?? "");
@@ -35,7 +45,11 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
   const [newTypeName, setNewTypeName] = useState("");
   const [date, setDate] = useState(note?.date ?? todayISO());
   const [title, setTitle] = useState(note?.title ?? "");
-  const [body, setBody] = useState(note?.body ?? "");
+  const [body, setBody] = useState(() => {
+    if (!note) return "";
+    // Bodies are edited as HTML; migrate legacy plain text once.
+    return note.bodyIsHtml ? note.body : plainTextToHtml(note.body);
+  });
   const [tags, setTags] = useState<string[]>(note?.tags ?? []);
   const [existingIds, setExistingIds] = useState<string[]>(
     note?.imageIds ?? []
@@ -84,9 +98,6 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
     setAddingType(false);
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
-
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !date) {
@@ -107,7 +118,8 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
         type,
         date,
         title: title.trim(),
-        body,
+        body: sanitizeRichHtml(body),
+        bodyIsHtml: true,
         tags,
         imageIds: [...existingIds, ...uploadedIds],
       };
@@ -151,7 +163,7 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
                   }}
                   autoFocus
                   placeholder="New type name"
-                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition-all duration-150 placeholder:text-slate-400 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                 />
                 <button
                   type="button"
@@ -184,7 +196,7 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
                     setType(e.target.value);
                   }
                 }}
-                className={`${inputClass} bg-white`}
+                className={`${FORM_INPUT_CLASS} bg-white`}
               >
                 {/* Keep an unknown current value selectable (e.g. type renamed elsewhere). */}
                 {type && !noteTypes.some((t) => t.name === type) && (
@@ -195,7 +207,9 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
                     {t.name}
                   </option>
                 ))}
-                <option value={ADD_TYPE_VALUE}>＋ Add new type…</option>
+                {canAddTypes && (
+                  <option value={ADD_TYPE_VALUE}>＋ Add new type…</option>
+                )}
               </select>
             )}
           </div>
@@ -208,7 +222,7 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className={inputClass}
+              className={FORM_INPUT_CLASS}
             />
           </div>
         </div>
@@ -223,22 +237,23 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Fleet renewal training with Intact"
             autoFocus
-            className={inputClass}
+            className={FORM_INPUT_CLASS}
           />
         </div>
 
         <div>
-          <label htmlFor="note-body" className="mb-1 block text-sm font-medium text-slate-700">
+          <span className="mb-1 block text-sm font-medium text-slate-700">
             Body
-          </label>
-          <textarea
-            id="note-body"
+          </span>
+          <RichTextEditor
             value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={8}
+            onChange={setBody}
             placeholder="Write your notes here…"
-            className={`${inputClass} resize-y`}
           />
+          <p className="mt-1 text-xs text-slate-500">
+            Bold, italic, underline, lists and indent — this formatting is kept
+            when the note is copied into Outlook or Word.
+          </p>
         </div>
 
         <div>
@@ -278,14 +293,14 @@ export function NoteFormModal({ note, noteTypes, onClose }: NoteFormModalProps) 
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-all duration-150 hover:bg-indigo-700 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-60"
           >
             {saving ? "Saving…" : note ? "Save changes" : "Create note"}
           </button>

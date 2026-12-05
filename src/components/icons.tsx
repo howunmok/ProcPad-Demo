@@ -197,10 +197,132 @@ export function ChevronDownIcon({ className }: IconProps) {
   );
 }
 
+export function BoldIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)} strokeWidth={0}>
+      <text x="6.5" y="17.5" fontSize="15" fontWeight="700" fill="currentColor" fontFamily="Georgia, serif">
+        B
+      </text>
+    </svg>
+  );
+}
+
+export function ItalicIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)} strokeWidth={0}>
+      <text x="8" y="17.5" fontSize="15" fontStyle="italic" fill="currentColor" fontFamily="Georgia, serif">
+        I
+      </text>
+    </svg>
+  );
+}
+
+export function UnderlineIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <text x="7" y="16" fontSize="13" fill="currentColor" stroke="none" fontFamily="Georgia, serif">
+        U
+      </text>
+      <line x1="6" y1="19.5" x2="18" y2="19.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function BulletListIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none" />
+      <line x1="9" y1="6" x2="20" y2="6" strokeLinecap="round" />
+      <line x1="9" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <line x1="9" y1="18" x2="20" y2="18" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function NumberedListIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <text x="1.5" y="8.5" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">
+        1
+      </text>
+      <text x="1.5" y="14.5" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">
+        2
+      </text>
+      <text x="1.5" y="20.5" fontSize="7" fill="currentColor" stroke="none" fontFamily="sans-serif">
+        3
+      </text>
+      <line x1="9" y1="6" x2="20" y2="6" strokeLinecap="round" />
+      <line x1="9" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <line x1="9" y1="18" x2="20" y2="18" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IndentIncreaseIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <line x1="4" y1="6" x2="20" y2="6" strokeLinecap="round" />
+      <line x1="10" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <line x1="10" y1="18" x2="20" y2="18" strokeLinecap="round" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 9.5 7 12 4 14.5" />
+    </svg>
+  );
+}
+
+export function IndentDecreaseIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <line x1="4" y1="6" x2="20" y2="6" strokeLinecap="round" />
+      <line x1="10" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <line x1="10" y1="18" x2="20" y2="18" strokeLinecap="round" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M7 9.5 4 12 7 14.5" />
+    </svg>
+  );
+}
+
+export function EyeIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 0 1 0-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178Z" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+    </svg>
+  );
+}
+
 export function CalendarIcon({ className }: IconProps) {
   return (
     <svg {...base(className)}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+    </svg>
+  );
+}
+
+export function KeyIcon({ className }: IconProps) {
+  return (
+    <svg {...base(className)}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z" />
+    </svg>
+  );
+}
+
+/** Google's multi-colour "G" mark — brand colours, so it ignores currentColor. */
+export function GoogleIcon({ className }: IconProps) {
+  return (
+    <svg className={className ?? "h-5 w-5"} viewBox="0 0 24 24" aria-hidden>
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.08-1.92 3.27-4.74 3.27-8.09Z" />
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z" />
+      <path fill="#FBBC05" d="M5.84 14.11A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.44.34-2.11V7.05H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.95l3.66-2.84Z" />
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.05l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z" />
     </svg>
   );
 }

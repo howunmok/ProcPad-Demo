@@ -9,6 +9,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { ownerStamp } from "./ownership";
 import type { Task, TaskInput } from "./types";
 
 const tasksCol = collection(db, "tasks");
@@ -34,6 +35,7 @@ export function subscribeTasks(
 export async function createTask(input: TaskInput): Promise<void> {
   await addDoc(tasksCol, {
     ...input,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

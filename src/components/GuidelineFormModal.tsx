@@ -1,14 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createGuideline, updateGuideline } from "../lib/guidelines";
 import { deleteImageById, uploadTemplateImage } from "../lib/images";
+import {
+  htmlToPlainText,
+  plainTextToHtml,
+  sanitizeRichHtml,
+} from "../lib/richText";
 import type { Guideline } from "../lib/types";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { TagInput } from "./TagInput";
+import { RichTextEditor } from "./RichTextEditor";
 import {
   ImageAttachmentsField,
   type PendingImage,
 } from "./ImageAttachmentsField";
+import { FORM_INPUT_CLASS } from "./formStyles";
 
 interface GuidelineFormModalProps {
   guideline: Guideline | null;
@@ -22,7 +29,13 @@ export function GuidelineFormModal({
   const showToast = useToast();
 
   const [title, setTitle] = useState(guideline?.title ?? "");
-  const [body, setBody] = useState(guideline?.body ?? "");
+  const [body, setBody] = useState(() => {
+    if (!guideline) return "";
+    // Bodies are edited as HTML; migrate legacy plain text once.
+    return guideline.bodyIsHtml
+      ? guideline.body
+      : plainTextToHtml(guideline.body);
+  });
   const [tags, setTags] = useState<string[]>(guideline?.tags ?? []);
   const [existingIds, setExistingIds] = useState<string[]>(
     guideline?.imageIds ?? []
@@ -49,12 +62,9 @@ export function GuidelineFormModal({
     ]);
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
-
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !body.trim()) {
+    if (!title.trim() || htmlToPlainText(body) === "") {
       setError("Title and procedure are required.");
       return;
     }
@@ -66,7 +76,8 @@ export function GuidelineFormModal({
       );
       const input = {
         title: title.trim(),
-        body,
+        body: sanitizeRichHtml(body),
+        bodyIsHtml: true,
         tags,
         imageIds: [...existingIds, ...uploadedIds],
       };
@@ -105,25 +116,23 @@ export function GuidelineFormModal({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. How to process a fleet policy renewal"
             autoFocus
-            className={inputClass}
+            className={FORM_INPUT_CLASS}
           />
         </div>
 
         <div>
-          <label htmlFor="gl-body" className="mb-1 block text-sm font-medium text-slate-700">
+          <span className="mb-1 block text-sm font-medium text-slate-700">
             Procedure
-          </label>
-          <textarea
-            id="gl-body"
+          </span>
+          <RichTextEditor
             value={body}
-            onChange={(e) => setBody(e.target.value)}
-            rows={12}
-            placeholder={"1. Open the client file in the BMS…\n2. Verify the policy number and effective date…\n3. …"}
-            className={`${inputClass} resize-y leading-relaxed`}
+            onChange={setBody}
+            placeholder="Open the client file in the BMS…"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Write the steps line by line — numbering them (1. 2. 3.) keeps the
-            procedure easy to follow.
+            Use the numbered-list button for step-by-step procedures. Bold,
+            italic, underline and indent are kept when the procedure is copied
+            into Outlook or Word.
           </p>
         </div>
 
@@ -164,14 +173,14 @@ export function GuidelineFormModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-all duration-150 hover:bg-indigo-700 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-60"
           >
             {saving ? "Saving…" : guideline ? "Save changes" : "Create guideline"}
           </button>

@@ -9,26 +9,28 @@ import {
   CATEGORY_COLORS,
   isCategoryColor,
 } from "../lib/colors";
-import { auth } from "../lib/firebase";
 import {
   stageHidesTasks,
   type Task,
   type TaskPriority,
   type TaskStage,
 } from "../lib/types";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, useCanEdit } from "../context/AuthContext";
 import { useToast } from "../components/Toast";
-import { Spinner } from "../components/Spinner";
 import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TaskFormModal } from "../components/TaskFormModal";
 import { ManageStagesModal } from "../components/ManageStagesModal";
+import { SearchInput } from "../components/SearchInput";
+import { PageHeader } from "../components/PageHeader";
+import { Button, IconButton } from "../components/Button";
+import { FilterPill } from "../components/FilterPill";
+import { SkeletonBoard } from "../components/Skeleton";
 import {
   BoardIcon,
   CalendarIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   TrashIcon,
 } from "../components/icons";
 
@@ -65,8 +67,10 @@ interface EditorState {
 
 export function Tasks() {
   const showToast = useToast();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
+  // Any signed-in user can create; only a task's creator can change or move it.
   const canEdit = user !== null;
+  const canEditItem = useCanEdit();
 
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [stages, setStages] = useState<TaskStage[] | null>(null);
@@ -98,13 +102,14 @@ export function Tasks() {
   }, []);
 
   useEffect(() => {
-    return subscribeTaskStages((list) => {
-      setStages(list);
-      // First run on a fresh project: create the default stages
-      // (requires a signed-in user, since writes are authenticated).
-      if (list.length === 0 && auth.currentUser) void seedDefaultTaskStages();
-    }, () => setLoadError(true));
+    return subscribeTaskStages(setStages, () => setLoadError(true));
   }, []);
+
+  // First run on a fresh project: create the default stages (only the admin
+  // may write the shared stage list).
+  useEffect(() => {
+    if (stages?.length === 0 && isAdmin) void seedDefaultTaskStages();
+  }, [stages, isAdmin]);
 
   const filteredTasks = useMemo(() => {
     if (!tasks) return [];
@@ -146,7 +151,7 @@ export function Tasks() {
     const id = e.dataTransfer.getData("text/plain");
     if (!id) return;
     const task = tasks?.find((t) => t.id === id);
-    if (!task) return;
+    if (!task || !canEditItem(task)) return;
     const list = tasksByStage.get(stageName) ?? [];
     if (task.status === stageName && list[list.length - 1]?.id === id) return;
     void moveTask(id, stageName, endOrderFor(stageName));
@@ -168,6 +173,8 @@ export function Tasks() {
     setDragOverStage(null);
     const id = e.dataTransfer.getData("text/plain");
     if (!id || id === target.id) return;
+    const dragged = tasks?.find((t) => t.id === id);
+    if (!dragged || !canEditItem(dragged)) return;
     const list = (tasksByStage.get(target.status) ?? []).filter(
       (t) => t.id !== id
     );
@@ -193,42 +200,37 @@ export function Tasks() {
 
   return (
     <div>
-      {/* Page header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">Tasks</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Your work at a glance — move tasks through the stages as you go.
-          </p>
-        </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setEditor({ task: null })}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
-          >
-            <PlusIcon className="h-4 w-4" />
-            New task
-          </button>
-        )}
-      </div>
+      <PageHeader
+        icon={<BoardIcon className="h-5 w-5" />}
+        title="Tasks"
+        description="Your work at a glance — move tasks through the stages as you go."
+        count={tasks?.length}
+        countLabel="tasks on the board"
+        actions={
+          canEdit && (
+            <Button
+              onClick={() => setEditor({ task: null })}
+              icon={<PlusIcon className="h-4 w-4" />}
+            >
+              New task
+            </Button>
+          )
+        }
+      />
 
       {/* Toolbar */}
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative sm:w-72">
-          <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks…"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-          />
-        </div>
-        {canEdit && (
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search tasks…"
+          className="sm:w-72"
+        />
+        {isAdmin && (
           <button
             type="button"
             onClick={() => setManagingStages(true)}
-            className="inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50"
+            className="inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50 hover:ring-indigo-300"
           >
             <PencilIcon className="h-3.5 w-3.5" />
             Edit stages
@@ -244,7 +246,7 @@ export function Tasks() {
           description="Check your connection and Firestore rules, then reload the page."
         />
       ) : loading ? (
-        <Spinner label="Loading board…" />
+        <SkeletonBoard />
       ) : (stages.length === 0 || tasks.length === 0) && filteredTasks.length === 0 ? (
         <EmptyState
           icon={<BoardIcon className="h-7 w-7" />}
@@ -255,15 +257,19 @@ export function Tasks() {
               : "Try a different search term."
           }
           action={
-            tasks.length === 0 && canEdit ? (
-              <button
-                type="button"
-                onClick={() => setEditor({ task: null })}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
-              >
-                <PlusIcon className="h-4 w-4" />
-                New task
-              </button>
+            tasks.length === 0 ? (
+              canEdit ? (
+                <Button
+                  onClick={() => setEditor({ task: null })}
+                  icon={<PlusIcon className="h-4 w-4" />}
+                >
+                  New task
+                </Button>
+              ) : undefined
+            ) : search.trim() ? (
+              <Button variant="secondary" onClick={() => setSearch("")}>
+                Clear search
+              </Button>
             ) : undefined
           }
         />
@@ -289,10 +295,10 @@ export function Tasks() {
                     }
                   }}
                   onDrop={(e) => onDropOnStage(e, stage.name)}
-                  className={`min-w-[13rem] max-w-sm flex-1 basis-0 rounded-xl border bg-white/70 p-2.5 transition ${
+                  className={`min-w-[13rem] max-w-sm flex-1 basis-0 rounded-xl border p-2.5 transition-all duration-150 ${
                     dragOverStage === stage.name
-                      ? "border-indigo-400 ring-2 ring-indigo-400/30"
-                      : "border-slate-200"
+                      ? "border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-400/30"
+                      : "border-slate-200/80 bg-slate-50/60"
                   }`}
                 >
                   <header className="mb-2.5 flex items-center gap-2 px-1">
@@ -300,23 +306,22 @@ export function Tasks() {
                       className={`h-2.5 w-2.5 rounded-full ${stageSwatch(stage, index)}`}
                       aria-hidden
                     />
-                    <h2 className="flex-1 truncate text-sm font-semibold text-slate-700">
+                    <h2 className="flex-1 truncate text-sm font-semibold tracking-tight text-slate-700">
                       {stage.name}
                     </h2>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
+                    <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-500 ring-1 ring-slate-200">
                       {list.length}
                     </span>
                     {canEdit && (
-                      <button
-                        type="button"
-                        aria-label={`Add task in ${stage.name}`}
+                      <IconButton
+                        label={`Add task in ${stage.name}`}
                         onClick={() =>
                           setEditor({ task: null, initialStatus: stage.name })
                         }
-                        className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                        className="p-1"
                       >
                         <PlusIcon className="h-4 w-4" />
-                      </button>
+                      </IconButton>
                     )}
                   </header>
 
@@ -327,7 +332,7 @@ export function Tasks() {
                           <TaskCard
                             key={task.id}
                             task={task}
-                            canEdit={canEdit}
+                            canEdit={canEditItem(task)}
                             today={today}
                             dragging={draggingId === task.id}
                             onDragStart={(e) => {
@@ -392,19 +397,14 @@ export function Tasks() {
                     ? filteredTasks.length
                     : (tasksByStage.get(name) ?? []).length;
                 return (
-                  <button
+                  <FilterPill
                     key={name}
-                    type="button"
+                    active={mobileStageFilter === name}
+                    count={count}
                     onClick={() => setMobileStageFilter(name)}
-                    className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${
-                      mobileStageFilter === name
-                        ? "bg-navy-900 text-white shadow-sm"
-                        : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
-                    }`}
                   >
                     {name}
-                    <span className="ml-1.5 text-xs opacity-70">{count}</span>
-                  </button>
+                  </FilterPill>
                 );
               })}
             </div>
@@ -461,7 +461,7 @@ export function Tasks() {
                             <TaskCard
                               key={task.id}
                               task={task}
-                              canEdit={canEdit}
+                              canEdit={canEditItem(task)}
                               today={today}
                               stagesForSelect={stages}
                               onMove={(stageName) =>
@@ -561,7 +561,8 @@ function TaskCard({
           : undefined
       }
       onDrop={onDropOnCard}
-      className={`group rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition ${
+      style={{ boxShadow: "var(--shadow-card)" }}
+      className={`group rounded-lg border border-slate-200/80 bg-white p-3 transition-all duration-150 hover:-translate-y-px hover:border-slate-300 ${
         dragging ? "opacity-40" : ""
       } ${boardMode && canEdit ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
@@ -573,22 +574,17 @@ function TaskCard({
           <div
             className={`flex shrink-0 gap-0.5 ${boardMode ? "opacity-0 transition group-hover:opacity-100" : ""}`}
           >
-            <button
-              type="button"
-              aria-label="Edit task"
-              onClick={onEdit}
-              className="rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-            >
+            <IconButton label="Edit task" onClick={onEdit} className="p-1">
               <PencilIcon className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Delete task"
+            </IconButton>
+            <IconButton
+              label="Delete task"
+              tone="danger"
               onClick={onDelete}
-              className="rounded-md p-1 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+              className="p-1"
             >
               <TrashIcon className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           </div>
         )}
       </div>
@@ -632,7 +628,7 @@ function TaskCard({
             value={task.status}
             onChange={(e) => onMove?.(e.target.value)}
             aria-label="Move to stage"
-            className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-600 outline-none transition-all duration-150 hover:border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           >
             {!stagesForSelect.some((s) => s.name === task.status) && (
               <option value={task.status}>{task.status}</option>

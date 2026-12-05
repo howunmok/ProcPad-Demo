@@ -30,7 +30,13 @@ You need a Firebase project. In the [Firebase Console](https://console.firebase.
    Then open the **Rules** tab and replace the contents with
    [`firestore.rules`](firestore.rules) from this repo → Publish.
    These rules make all content **publicly readable** (the app has a
-   view-only mode without login) while writes require sign-in.
+   view-only mode without login). Any signed-in user can create items, but
+   only an item's creator can edit or delete it.
+4b. **Make yourself admin** — copy your user's **User UID** from
+   Authentication → Users. In Firestore → Data, create collection `config`
+   with document ID `admins` and an **array** field `uids` holding that UID.
+   Admins manage categories, task stages and note types, and own any items
+   created before ownership tracking existed.
 5. **Configure the app** — copy `.env.example` to `.env` and fill in the
    values from the `firebaseConfig` of step 2 (`apiKey` →
    `VITE_FIREBASE_API_KEY`, etc.). `.env` is gitignored.

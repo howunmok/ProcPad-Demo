@@ -1,12 +1,133 @@
 rules_version = '2';
 
-// ProcPad: anyone can READ (public view-only mode); only signed-in users can
-// WRITE. Paste into Firebase Console → Firestore Database → Rules → Publish.
+// ProcPad access rules. Paste into Firebase Console → Firestore Database →
+// Rules → Publish.
+//
+// - Anyone (even signed out) can READ everything: view-only mode.
+// - Any signed-in user can CREATE items; each new item records its creator
+//   in `ownerId`, and only that creator can edit or delete it.
+// - Items made before ownership existed (no `ownerId`) belong to the admin.
+// - The shared lists (categories, task stages, note types) are admin-only.
+//
+// Admins are the uids listed in the `uids` array of the document
+// config/admins — create it once in the Firebase Console.
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      let admins = /databases/$(database)/documents/config/admins;
+      return signedIn()
+        && exists(admins)
+        && request.auth.uid in get(admins).data.uids;
+    }
+
+    function ownerOf(data) {
+      return data.get('ownerId', null);
+    }
+
+    // New items must be stamped with the signed-in user as their owner.
+    function createsAsSelf() {
+      return signedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    // The signed-in user created this item (or it's unowned and they're admin).
+    function ownsExisting() {
+      return signedIn() && (
+        ownerOf(resource.data) == request.auth.uid
+        || (ownerOf(resource.data) == null && isAdmin())
+      );
+    }
+
+    // Ownership can never be changed or removed by an edit.
+    function keepsOwner() {
+      return ownerOf(request.resource.data) == ownerOf(resource.data);
+    }
+
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function ownerCanEdit() {
+      return ownsExisting() && keepsOwner();
+    }
+
+    // ------------------------------ User content ------------------------------
+
+    match /templates/{id} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow create: if createsAsSelf();
+      // Renaming a category/subcategory relabels everyone's templates.
+      allow update: if ownerCanEdit()
+        || (isAdmin() && onlyChanges(['category', 'subcategory']));
+      allow delete: if ownsExisting();
+    }
+
+    match /tasks/{id} {
+      allow read: if true;
+      allow create: if createsAsSelf();
+      // Renaming a stage moves everyone's tasks to the new name.
+      allow update: if ownerCanEdit()
+        || (isAdmin() && onlyChanges(['status']));
+      allow delete: if ownsExisting();
+    }
+
+    match /notes/{id} {
+      allow read: if true;
+      allow create: if createsAsSelf();
+      // Renaming a note type relabels everyone's notes.
+      allow update: if ownerCanEdit()
+        || (isAdmin() && onlyChanges(['type']));
+      allow delete: if ownsExisting();
+    }
+
+    match /contacts/{id} {
+      allow read: if true;
+      allow create: if createsAsSelf();
+      allow update: if ownerCanEdit();
+      allow delete: if ownsExisting();
+    }
+
+    match /guidelines/{id} {
+      allow read: if true;
+      allow create: if createsAsSelf();
+      allow update: if ownerCanEdit();
+      allow delete: if ownsExisting();
+    }
+
+    match /images/{id} {
+      allow read: if true;
+      allow create: if createsAsSelf();
+      allow update: if ownerCanEdit();
+      allow delete: if ownsExisting();
+    }
+
+    // ------------------------------ Shared lists ------------------------------
+
+    match /categories/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /taskStages/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /noteTypes/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ---------------------------------- Config --------------------------------
+
+    // Edited only in the Firebase Console (which bypasses these rules).
+    match /config/{id} {
+      allow read: if true;
+      allow write: if false;
     }
   }
 }

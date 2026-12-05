@@ -209,7 +209,7 @@ export function ManageCategoriesModal({
             }
           }}
           autoFocus
-          className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+          className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm outline-none transition-all duration-150 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
         />
         <button
           type="button"
@@ -335,7 +335,7 @@ export function ManageCategoriesModal({
                       }}
                       autoFocus
                       placeholder="New subcategory name"
-                      className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-sm outline-none transition-all duration-150 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                     />
                     <button
                       type="button"
@@ -376,7 +376,7 @@ export function ManageCategoriesModal({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="New category name"
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition-all duration-150 placeholder:text-slate-400 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
           />
           <button
             type="submit"

@@ -22,10 +22,18 @@
   --color-indigo-950: #042f2e;
 
   /* Navy from the logo tile gradient (#2E4172 → #1F2C4D). */
+  --color-navy-600: #4a6099;
   --color-navy-700: #3a5188;
   --color-navy-800: #2e4172;
   --color-navy-900: #243459;
   --color-navy-950: #1f2c4d;
+
+  /* Layered, soft shadows for a more premium surface feel. */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 4px 12px rgb(15 23 42 / 0.08),
+    0 2px 4px rgb(15 23 42 / 0.04);
+  --shadow-float: 0 10px 30px rgb(15 23 42 / 0.12),
+    0 4px 8px rgb(15 23 42 / 0.06);
 }
 
 html,
@@ -38,8 +46,137 @@ body {
   @apply bg-slate-100 font-sans text-slate-900 antialiased;
 }
 
+::selection {
+  background-color: color-mix(in srgb, theme(--color-indigo-400) 30%, white);
+}
+
 /* Subtle custom scrollbar to keep the app feeling polished */
 * {
   scrollbar-width: thin;
   scrollbar-color: theme(--color-slate-300) transparent;
+}
+
+/* ------------------------------- Animations ------------------------------- */
+
+@keyframes pp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pp-scale-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pp-slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pp-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes pp-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-fade-in {
+  animation: pp-fade-in 0.15s ease-out;
+}
+.animate-scale-in {
+  animation: pp-scale-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.animate-slide-up {
+  animation: pp-slide-up 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.animate-slide-in-left {
+  animation: pp-slide-in-left 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Loading placeholder with a sweeping highlight. */
+.skeleton {
+  @apply relative overflow-hidden rounded-md bg-slate-200/70;
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 255 255 / 0.6),
+    transparent
+  );
+  animation: pp-shimmer 1.6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-scale-in,
+  .animate-slide-up,
+  .animate-slide-in-left,
+  .skeleton::after {
+    animation: none;
+  }
+}
+
+/* --------------------------- Shared surface bits -------------------------- */
+
+/* Card surface used across lists, boards and panels. */
+.surface {
+  @apply rounded-xl border border-slate-200/80 bg-white;
+  box-shadow: var(--shadow-card);
+}
+
+/* Keyboard hint chip (e.g. the "/" shortcut in search boxes). */
+.kbd {
+  @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-slate-200 bg-slate-50 px-1.5 font-sans text-[10px] font-semibold text-slate-400;
+}
+
+/* Shared by the rich-text editor and read-only rendering of its output. */
+.rich-content :where(ul) {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.35em 0;
+}
+.rich-content :where(ol) {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.35em 0;
+}
+.rich-content :where(li) {
+  margin: 0.15em 0;
+}
+.rich-content :where(blockquote) {
+  margin: 0.35em 0 0.35em 1.25rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid theme(--color-slate-300);
+}
+.rich-content :where(p, div) {
+  margin: 0.35em 0;
 }

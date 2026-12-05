@@ -9,6 +9,7 @@ import {
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
 import { TagInput } from "./TagInput";
+import { FORM_INPUT_CLASS } from "./formStyles";
 
 interface TaskFormModalProps {
   task: Task | null;
@@ -41,9 +42,6 @@ export function TaskFormModal({
   const [tags, setTags] = useState<string[]>(task?.tags ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const inputClass =
-    "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -97,7 +95,7 @@ export function TaskFormModal({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Process endorsement for ABC Trucking"
             autoFocus
-            className={inputClass}
+            className={FORM_INPUT_CLASS}
           />
         </div>
 
@@ -110,7 +108,7 @@ export function TaskFormModal({
               id="task-status"
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className={`${inputClass} bg-white`}
+              className={`${FORM_INPUT_CLASS} bg-white`}
             >
               {status && !stages.some((s) => s.name === status) && (
                 <option value={status}>{status}</option>
@@ -130,7 +128,7 @@ export function TaskFormModal({
               id="task-priority"
               value={priority}
               onChange={(e) => setPriority(e.target.value as TaskPriority)}
-              className={`${inputClass} bg-white`}
+              className={`${FORM_INPUT_CLASS} bg-white`}
             >
               {TASK_PRIORITIES.map((p) => (
                 <option key={p} value={p}>
@@ -149,7 +147,7 @@ export function TaskFormModal({
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className={inputClass}
+              className={FORM_INPUT_CLASS}
             />
           </div>
         </div>
@@ -165,7 +163,7 @@ export function TaskFormModal({
             onChange={(e) => setDescription(e.target.value)}
             rows={4}
             placeholder="Details, policy numbers, follow-up steps…"
-            className={`${inputClass} resize-y`}
+            className={`${FORM_INPUT_CLASS} resize-y`}
           />
         </div>
 
@@ -185,14 +183,14 @@ export function TaskFormModal({
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:opacity-60"
+            className="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-medium text-white shadow-sm transition-all duration-150 hover:bg-indigo-700 hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-60"
           >
             {saving ? "Saving…" : task ? "Save changes" : "Create task"}
           </button>

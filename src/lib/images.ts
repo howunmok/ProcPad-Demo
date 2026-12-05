@@ -7,6 +7,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { ownerStamp } from "./ownership";
 
 /**
  * Images are stored inside Firestore as compressed base64 data URLs
@@ -61,6 +62,7 @@ export async function uploadTemplateImage(file: File): Promise<string> {
   const data = await compressToDataUrl(file);
   const ref = await addDoc(imagesCol, {
     data,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
   });
   return ref.id;

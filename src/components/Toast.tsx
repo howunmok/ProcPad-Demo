@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CheckCircleIcon, ExclamationIcon } from "./icons";
+import { CheckIcon, ExclamationIcon } from "./icons";
 
 type ToastKind = "success" | "error";
 
@@ -24,35 +24,52 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
 
-  const showToast = useCallback<ShowToast>((message, kind = "success") => {
-    const id = nextId.current++;
-    setToasts((prev) => [...prev, { id, message, kind }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 2600);
+  const dismiss = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const showToast = useCallback<ShowToast>(
+    (message, kind = "success") => {
+      const id = nextId.current++;
+      setToasts((prev) => [...prev, { id, message, kind }]);
+      window.setTimeout(() => dismiss(id), 2600);
+    },
+    [dismiss]
+  );
 
   return (
     <ToastContext.Provider value={showToast}>
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-5 z-[100] flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-6 z-[100] flex flex-col items-center gap-2 px-4"
       >
         {toasts.map((toast) => (
-          <div
+          <button
             key={toast.id}
-            className={`pointer-events-auto flex items-center gap-2.5 rounded-lg px-4 py-2.5 text-sm font-medium text-white shadow-lg ${
+            type="button"
+            onClick={() => dismiss(toast.id)}
+            title="Dismiss"
+            style={{ boxShadow: "var(--shadow-float)" }}
+            className={`animate-slide-up pointer-events-auto flex items-center gap-3 rounded-xl py-2.5 pl-2.5 pr-4 text-sm font-medium text-white transition-transform hover:scale-[1.02] ${
               toast.kind === "success" ? "bg-navy-950" : "bg-red-600"
             }`}
           >
-            {toast.kind === "success" ? (
-              <CheckCircleIcon className="h-5 w-5 shrink-0 text-indigo-400" />
-            ) : (
-              <ExclamationIcon className="h-5 w-5 shrink-0 text-white" />
-            )}
+            <span
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${
+                toast.kind === "success"
+                  ? "bg-indigo-400/20 text-indigo-300"
+                  : "bg-white/20 text-white"
+              }`}
+            >
+              {toast.kind === "success" ? (
+                <CheckIcon className="h-3.5 w-3.5" />
+              ) : (
+                <ExclamationIcon className="h-4 w-4" />
+              )}
+            </span>
             {toast.message}
-          </div>
+          </button>
         ))}
       </div>
     </ToastContext.Provider>

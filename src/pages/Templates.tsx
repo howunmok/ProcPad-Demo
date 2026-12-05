@@ -6,27 +6,32 @@ import {
 } from "../lib/categories";
 import { extractPlaceholderFields } from "../lib/placeholders";
 import { categoryBadgeClass } from "../lib/colors";
-import { auth } from "../lib/firebase";
+import { htmlToPlainText, sanitizeRichHtml } from "../lib/richText";
 import type { Category, Template } from "../lib/types";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, useCanEdit } from "../context/AuthContext";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useToast } from "../components/Toast";
-import { Spinner } from "../components/Spinner";
 import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { TemplateFormModal } from "../components/TemplateFormModal";
 import { ManageCategoriesModal } from "../components/ManageCategoriesModal";
 import { PlaceholderDialog } from "../components/PlaceholderDialog";
 import { GroupCopyDialog, groupItems } from "../components/GroupCopyDialog";
+import { EmailCopyDialog } from "../components/EmailCopyDialog";
 import { Lightbox } from "../components/Lightbox";
 import { getCachedImage, StoredImage } from "../components/StoredImage";
+import { SearchInput } from "../components/SearchInput";
+import { PageHeader } from "../components/PageHeader";
+import { Button, IconButton } from "../components/Button";
+import { FilterPill } from "../components/FilterPill";
+import { SkeletonRows } from "../components/Skeleton";
 import {
   ChevronDownIcon,
   CopyIcon,
+  EnvelopeIcon,
   InfoIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   StackIcon,
   TemplatesIcon,
   TrashIcon,
@@ -37,8 +42,10 @@ const FALLBACK_BADGE = "bg-slate-100 text-slate-600 ring-slate-500/20";
 export function Templates() {
   const showToast = useToast();
   const copy = useCopyToClipboard();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
+  // Any signed-in user can create; only an item's creator can change it.
   const canEdit = user !== null;
+  const canEditItem = useCanEdit();
 
   const [templates, setTemplates] = useState<Template[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
@@ -53,6 +60,7 @@ export function Templates() {
   const [managingCategories, setManagingCategories] = useState(false);
   const [fillTarget, setFillTarget] = useState<Template | null>(null);
   const [groupTarget, setGroupTarget] = useState<Template | null>(null);
+  const [emailTarget, setEmailTarget] = useState<Template | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Template | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -61,13 +69,14 @@ export function Templates() {
   }, []);
 
   useEffect(() => {
-    return subscribeCategories((list) => {
-      setCategories(list);
-      // First run on a fresh project: create the default categories
-      // (requires a signed-in user, since writes are authenticated).
-      if (list.length === 0 && auth.currentUser) void seedDefaultCategories();
-    }, () => setLoadError(true));
+    return subscribeCategories(setCategories, () => setLoadError(true));
   }, []);
+
+  // First run on a fresh project: create the default categories (only the
+  // admin may write the shared category list).
+  useEffect(() => {
+    if (categories?.length === 0 && isAdmin) void seedDefaultCategories();
+  }, [categories, isAdmin]);
 
   const topCategories = useMemo(
     () => (categories ?? []).filter((c) => !c.parentId),
@@ -95,6 +104,15 @@ export function Templates() {
     );
   }, [templates]);
 
+  /** How many templates sit in each category, for the filter pill badges. */
+  const countByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    (templates ?? []).forEach((t) => {
+      map.set(t.category, (map.get(t.category) ?? 0) + 1);
+    });
+    return map;
+  }, [templates]);
+
   const filtered = useMemo(() => {
     if (!templates) return [];
     const term = search.trim().toLowerCase();
@@ -108,17 +126,18 @@ export function Templates() {
         return false;
       if (tagFilter !== "All" && !t.tags.includes(tagFilter)) return false;
       if (!term) return true;
+      const searchableBody = t.bodyIsHtml ? htmlToPlainText(t.body) : t.body;
       return (
         t.title.toLowerCase().includes(term) ||
-        t.body.toLowerCase().includes(term) ||
+        searchableBody.toLowerCase().includes(term) ||
         (t.note ?? "").toLowerCase().includes(term) ||
         t.tags.some((tag) => tag.toLowerCase().includes(term))
       );
     });
   }, [templates, categoryFilter, subFilter, tagFilter, search]);
 
-  const copyText = async (text: string) => {
-    const ok = await copy(text);
+  const copyText = async (text: string, html?: string) => {
+    const ok = await copy(text, html);
     showToast(
       ok ? "Copied to clipboard" : "Copy failed — try again",
       ok ? "success" : "error"
@@ -129,65 +148,78 @@ export function Templates() {
   const onCopyClick = (template: Template) => {
     if ((template.kind ?? "single") === "group") {
       setGroupTarget(template);
+    } else if (template.hasEmailTitle) {
+      setEmailTarget(template);
     } else if (extractPlaceholderFields(template.body).length > 0) {
       setFillTarget(template);
+    } else if (template.bodyIsHtml) {
+      const html = sanitizeRichHtml(template.body);
+      void copyText(htmlToPlainText(html), html);
     } else {
       void copyText(template.body);
     }
   };
 
   const loading = templates === null || categories === null;
+  const filtersActive =
+    categoryFilter !== "All" ||
+    subFilter !== "All" ||
+    tagFilter !== "All" ||
+    search.trim() !== "";
+
+  const clearFilters = () => {
+    setCategoryFilter("All");
+    setSubFilter("All");
+    setTagFilter("All");
+    setSearch("");
+  };
 
   return (
     <div>
-      {/* Page header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">
-            Template Wordings
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Reusable wordings for emails, filings and requests — one click to copy.
-          </p>
-        </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setEditorTarget("new")}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
-          >
-            <PlusIcon className="h-4 w-4" />
-            New template
-          </button>
-        )}
-      </div>
+      <PageHeader
+        icon={<TemplatesIcon className="h-5 w-5" />}
+        title="Template Wordings"
+        description="Reusable wordings for emails, filings and requests — one click to copy."
+        count={templates?.length}
+        countLabel="templates saved"
+        actions={
+          canEdit && (
+            <Button
+              onClick={() => setEditorTarget("new")}
+              icon={<PlusIcon className="h-4 w-4" />}
+            >
+              New template
+            </Button>
+          )
+        }
+      />
 
       {/* Filters */}
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {["All", ...topCategories.map((c) => c.name)].map((cat) => (
-            <button
+            <FilterPill
               key={cat}
-              type="button"
+              active={categoryFilter === cat}
+              count={
+                cat === "All"
+                  ? templates?.length ?? 0
+                  : countByCategory.get(cat) ?? 0
+              }
               onClick={() => {
                 setCategoryFilter(cat);
                 setSubFilter("All");
               }}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-                categoryFilter === cat
-                  ? "bg-navy-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
-              }`}
             >
               {cat}
-            </button>
+            </FilterPill>
           ))}
-          {canEdit && (
+          {isAdmin && (
             <button
               type="button"
               onClick={() => setManagingCategories(true)}
               title="Rename, add or delete categories"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50 hover:ring-indigo-300"
             >
               <PencilIcon className="h-3.5 w-3.5" />
               Edit
@@ -195,20 +227,17 @@ export function Templates() {
           )}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative sm:w-64">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search title, body or tags…"
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search title, body or tags…"
+            className="sm:w-64"
+          />
           <select
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             aria-label="Filter by tag"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:w-44"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none transition-all duration-150 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:w-44"
           >
             <option value="All">All tags</option>
             {allTags.map((tag) => (
@@ -227,18 +256,14 @@ export function Templates() {
             {categoryFilter} ›
           </span>
           {["All", ...subsOfSelected.map((s) => s.name)].map((sub) => (
-            <button
+            <FilterPill
               key={sub}
-              type="button"
+              compact
+              active={subFilter === sub}
               onClick={() => setSubFilter(sub)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                subFilter === sub
-                  ? "bg-indigo-600 text-white shadow-sm"
-                  : "bg-white text-slate-500 ring-1 ring-slate-200 hover:bg-slate-50"
-              }`}
             >
               {sub}
-            </button>
+            </FilterPill>
           ))}
         </div>
       )}
@@ -251,7 +276,7 @@ export function Templates() {
           description="Check your connection and Firestore rules, then reload the page."
         />
       ) : loading ? (
-        <Spinner label="Loading templates…" />
+        <SkeletonRows rows={7} />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<TemplatesIcon className="h-7 w-7" />}
@@ -264,25 +289,29 @@ export function Templates() {
               : "Try a different search term or category."
           }
           action={
-            templates.length === 0 && canEdit ? (
-              <button
-                type="button"
-                onClick={() => setEditorTarget("new")}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
-              >
-                <PlusIcon className="h-4 w-4" />
-                New template
-              </button>
+            templates.length === 0 ? (
+              canEdit ? (
+                <Button
+                  onClick={() => setEditorTarget("new")}
+                  icon={<PlusIcon className="h-4 w-4" />}
+                >
+                  New template
+                </Button>
+              ) : undefined
+            ) : filtersActive ? (
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
             ) : undefined
           }
         />
       ) : (
-        <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="surface animate-fade-in divide-y divide-slate-100">
           {filtered.map((template) => (
             <TemplateRow
               key={template.id}
               template={template}
-              canEdit={canEdit}
+              canEdit={canEditItem(template)}
               badgeClass={badgeByCategory.get(template.category) ?? FALLBACK_BADGE}
               expanded={expandedId === template.id}
               onToggle={() =>
@@ -304,6 +333,7 @@ export function Templates() {
         <TemplateFormModal
           template={editorTarget === "new" ? null : editorTarget}
           categories={categories ?? []}
+          canAddCategories={isAdmin}
           onClose={() => setEditorTarget(null)}
         />
       )}
@@ -322,12 +352,19 @@ export function Templates() {
         />
       )}
 
+      {emailTarget && (
+        <EmailCopyDialog
+          template={emailTarget}
+          onClose={() => setEmailTarget(null)}
+        />
+      )}
+
       {fillTarget && (
         <PlaceholderDialog
           templateTitle={fillTarget.title}
           body={fillTarget.body}
-          fields={extractPlaceholderFields(fillTarget.body)}
-          onCopy={(text) => void copyText(text)}
+          bodyIsHtml={fillTarget.bodyIsHtml}
+          onCopy={(text, html) => void copyText(text, html)}
           onClose={() => setFillTarget(null)}
         />
       )}
@@ -377,6 +414,7 @@ function TemplateRow({
 }: TemplateRowProps) {
   const isGroup = (template.kind ?? "single") === "group";
   const itemCount = isGroup ? groupItems(template.body).length : 0;
+  const isEmail = !isGroup && Boolean(template.hasEmailTitle);
   const fieldCount = extractPlaceholderFields(template.body).length;
 
   return (
@@ -384,7 +422,7 @@ function TemplateRow({
       className={`first:rounded-t-xl last:rounded-b-xl ${expanded ? "bg-slate-50/60" : ""}`}
     >
       {/* Compact row */}
-      <div className="group relative flex items-center gap-2 px-3 py-2 sm:px-4">
+      <div className="group relative flex items-center gap-2 px-3 py-2 transition-colors duration-150 hover:bg-slate-50/80 sm:px-4">
         <button
           type="button"
           onClick={onToggle}
@@ -421,6 +459,14 @@ function TemplateRow({
               {itemCount}
             </span>
           )}
+          {isEmail && (
+            <span
+              className="hidden shrink-0 items-center rounded-full bg-indigo-50 p-1 text-indigo-500 md:inline-flex"
+              title="Has a separate email title — copy title and content separately"
+            >
+              <EnvelopeIcon className="h-3 w-3" />
+            </span>
+          )}
           {!isGroup && fieldCount > 0 && (
             <span
               className="hidden shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-500 md:inline"
@@ -442,32 +488,26 @@ function TemplateRow({
         </button>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="soft"
             onClick={onCopy}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100"
+            icon={<CopyIcon className="h-3.5 w-3.5" />}
           >
-            <CopyIcon className="h-3.5 w-3.5" />
             Copy
-          </button>
+          </Button>
           {canEdit && (
             <>
-              <button
-                type="button"
-                aria-label="Edit template"
-                onClick={onEdit}
-                className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-              >
+              <IconButton label="Edit template" onClick={onEdit}>
                 <PencilIcon className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Delete template"
+              </IconButton>
+              <IconButton
+                label="Delete template"
+                tone="danger"
                 onClick={onDelete}
-                className="rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
               >
                 <TrashIcon className="h-4 w-4" />
-              </button>
+              </IconButton>
             </>
           )}
         </div>
@@ -506,9 +546,26 @@ function TemplateRow({
               </span>
             </div>
           )}
-          <div className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-[13px] leading-relaxed text-slate-600">
-            {template.body}
-          </div>
+          {isEmail && template.emailTitle && (
+            <div className="mb-2.5">
+              <span className="text-[11px] font-medium uppercase tracking-wide text-slate-400">
+                Email title
+              </span>
+              <p className="mt-0.5 whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[13px] font-medium text-slate-700">
+                {template.emailTitle}
+              </p>
+            </div>
+          )}
+          {template.bodyIsHtml ? (
+            <div
+              className="rich-content rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-[13px] leading-relaxed text-slate-600"
+              dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(template.body) }}
+            />
+          ) : (
+            <div className="whitespace-pre-wrap break-words rounded-lg border border-slate-200 bg-white px-3.5 py-3 text-[13px] leading-relaxed text-slate-600">
+              {template.body}
+            </div>
+          )}
 
           {template.tags.length > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-1.5">

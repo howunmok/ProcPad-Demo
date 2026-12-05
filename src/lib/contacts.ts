@@ -9,7 +9,13 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "./firebase";
-import { contactDisplayName, type Contact, type ContactInput } from "./types";
+import { ownerStamp } from "./ownership";
+import {
+  contactDisplayName,
+  contactSecondaryName,
+  type Contact,
+  type ContactInput,
+} from "./types";
 
 const contactsCol = collection(db, "contacts");
 
@@ -17,18 +23,20 @@ export function subscribeContacts(
   onData: (contacts: Contact[]) => void,
   onError: (error: Error) => void
 ): Unsubscribe {
-  // Sorted client-side by display name, since `name` may be empty
-  // (company-only contacts) and Firestore would sort those first.
+  // Sorted client-side by company, then by underwriter name within a
+  // company. Either field may be empty, which Firestore would sort first.
   return onSnapshot(
     contactsCol,
     (snapshot) => {
       const contacts = snapshot.docs.map(
         (d) => ({ id: d.id, ...d.data() }) as Contact
       );
-      contacts.sort((a, b) =>
-        contactDisplayName(a).localeCompare(contactDisplayName(b), undefined, {
-          sensitivity: "base",
-        })
+      const compare = (x: string, y: string) =>
+        x.localeCompare(y, undefined, { sensitivity: "base" });
+      contacts.sort(
+        (a, b) =>
+          compare(contactDisplayName(a), contactDisplayName(b)) ||
+          compare(contactSecondaryName(a), contactSecondaryName(b))
       );
       onData(contacts);
     },
@@ -39,6 +47,7 @@ export function subscribeContacts(
 export async function createContact(input: ContactInput): Promise<void> {
   await addDoc(contactsCol, {
     ...input,
+    ...ownerStamp(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });

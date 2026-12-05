@@ -7,6 +7,7 @@ import type { Template } from "../lib/types";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useToast } from "./Toast";
 import { Modal } from "./Modal";
+import { PlaceholderFieldsForm } from "./PlaceholderFieldsForm";
 import { CheckCircleIcon, CopyIcon } from "./icons";
 
 /** Splits a group template's body into its copyable items (one per line). */
@@ -32,19 +33,18 @@ export function GroupCopyDialog({ template, onClose }: GroupCopyDialogProps) {
   const showToast = useToast();
 
   const items = useMemo(() => groupItems(template.body), [template.body]);
-  const fields = useMemo(
-    () => extractPlaceholderFields(template.body),
-    [template.body]
-  );
+  const [values, setValues] = useState<Record<string, string>>({});
 
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(fields.map((f) => [f.key, f.options?.[0] ?? ""]))
+  // Recomputed as choices change: a chosen option can carry its own fields.
+  const fields = useMemo(
+    () => extractPlaceholderFields(template.body, values),
+    [template.body, values]
   );
   const [copiedIndexes, setCopiedIndexes] = useState<Set<number>>(new Set());
 
   const filledItems = useMemo(
-    () => items.map((item) => fillPlaceholders(item, values)),
-    [items, values]
+    () => items.map((item) => fillPlaceholders(item, fields, values)),
+    [items, fields, values]
   );
 
   const setValue = (key: string, value: string) =>
@@ -69,9 +69,6 @@ export function GroupCopyDialog({ template, onClose }: GroupCopyDialogProps) {
     }
   };
 
-  const inputClass =
-    "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20";
-
   return (
     <Modal title={template.title} onClose={onClose} maxWidth="max-w-lg">
       {fields.length > 0 && (
@@ -79,40 +76,12 @@ export function GroupCopyDialog({ template, onClose }: GroupCopyDialogProps) {
           <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
             Fill in once — applied to every item
           </p>
-          {fields.map((field, i) => (
-            <div key={field.key}>
-              <label
-                htmlFor={`gp-${i}`}
-                className="mb-1 block text-sm font-medium text-slate-700"
-              >
-                {field.label}
-              </label>
-              {field.options ? (
-                <select
-                  id={`gp-${i}`}
-                  autoFocus={i === 0}
-                  value={values[field.key] ?? field.options[0]}
-                  onChange={(e) => setValue(field.key, e.target.value)}
-                  className={`${inputClass} bg-white`}
-                >
-                  {field.options.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id={`gp-${i}`}
-                  autoFocus={i === 0}
-                  value={values[field.key] ?? ""}
-                  onChange={(e) => setValue(field.key, e.target.value)}
-                  placeholder={`Value for {{${field.label}}}`}
-                  className={inputClass}
-                />
-              )}
-            </div>
-          ))}
+          <PlaceholderFieldsForm
+            fields={fields}
+            values={values}
+            onChange={setValue}
+            idPrefix="gp"
+          />
         </div>
       )}
 
@@ -168,7 +137,7 @@ export function GroupCopyDialog({ template, onClose }: GroupCopyDialogProps) {
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg border border-slate-300 px-5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+          className="rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 transition-all duration-150 hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 disabled:opacity-50"
         >
           Close
         </button>

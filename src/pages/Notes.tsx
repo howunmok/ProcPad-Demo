@@ -5,11 +5,11 @@ import {
   subscribeNoteTypes,
 } from "../lib/noteTypes";
 import { categoryBadgeClass } from "../lib/colors";
-import { auth } from "../lib/firebase";
+import { htmlToPlainText, sanitizeRichHtml } from "../lib/richText";
 import type { Note, NoteTypeDoc } from "../lib/types";
-import { useAuth } from "../context/AuthContext";
+import { useAuth, useCanEdit } from "../context/AuthContext";
+import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useToast } from "../components/Toast";
-import { Spinner } from "../components/Spinner";
 import { EmptyState } from "../components/EmptyState";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { NoteFormModal } from "../components/NoteFormModal";
@@ -17,12 +17,17 @@ import { ManageNoteTypesModal } from "../components/ManageNoteTypesModal";
 import { Modal } from "../components/Modal";
 import { Lightbox } from "../components/Lightbox";
 import { getCachedImage, StoredImage } from "../components/StoredImage";
+import { SearchInput } from "../components/SearchInput";
+import { PageHeader } from "../components/PageHeader";
+import { Button, IconButton } from "../components/Button";
+import { FilterPill } from "../components/FilterPill";
+import { SkeletonCards } from "../components/Skeleton";
 import {
   CalendarIcon,
+  CopyIcon,
   NotesIcon,
   PencilIcon,
   PlusIcon,
-  SearchIcon,
   TrashIcon,
 } from "../components/icons";
 
@@ -32,10 +37,15 @@ const FALLBACK_BADGE = "bg-slate-100 text-slate-600 ring-slate-500/20";
 const PREVIEW_CHAR_LIMIT = 220;
 const PREVIEW_LINE_LIMIT = 5;
 
-function isTruncated(body: string): boolean {
+/** Readable plain text for previews, truncation checks and search. */
+function noteText(note: Note): string {
+  return note.bodyIsHtml ? htmlToPlainText(note.body) : note.body;
+}
+
+function isTruncated(text: string): boolean {
   return (
-    body.length > PREVIEW_CHAR_LIMIT ||
-    body.split("\n").length > PREVIEW_LINE_LIMIT
+    text.length > PREVIEW_CHAR_LIMIT ||
+    text.split("\n").length > PREVIEW_LINE_LIMIT
   );
 }
 
@@ -51,8 +61,21 @@ function formatDate(iso: string): string {
 
 export function Notes() {
   const showToast = useToast();
-  const { user } = useAuth();
+  const copy = useCopyToClipboard();
+  const { user, isAdmin } = useAuth();
+  // Any signed-in user can create; only a note's creator can change it.
   const canEdit = user !== null;
+  const canEditItem = useCanEdit();
+
+  /** Copies a note's body, keeping bold/lists when pasted into Outlook/Word. */
+  const copyNote = async (note: Note) => {
+    const html = note.bodyIsHtml ? sanitizeRichHtml(note.body) : undefined;
+    const ok = await copy(noteText(note), html);
+    showToast(
+      ok ? "Note copied" : "Copy failed — try again",
+      ok ? "success" : "error"
+    );
+  };
 
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [noteTypes, setNoteTypes] = useState<NoteTypeDoc[] | null>(null);
@@ -72,13 +95,14 @@ export function Notes() {
   }, []);
 
   useEffect(() => {
-    return subscribeNoteTypes((list) => {
-      setNoteTypes(list);
-      // First run on a fresh project: create the default types
-      // (requires a signed-in user, since writes are authenticated).
-      if (list.length === 0 && auth.currentUser) void seedDefaultNoteTypes();
-    }, () => setLoadError(true));
+    return subscribeNoteTypes(setNoteTypes, () => setLoadError(true));
   }, []);
+
+  // First run on a fresh project: create the default types (only the admin
+  // may write the shared note-type list).
+  useEffect(() => {
+    if (noteTypes?.length === 0 && isAdmin) void seedDefaultNoteTypes();
+  }, [noteTypes, isAdmin]);
 
   const badgeByType = useMemo(() => {
     const map = new Map<string, string>();
@@ -105,59 +129,65 @@ export function Notes() {
       if (!term) return true;
       return (
         n.title.toLowerCase().includes(term) ||
-        n.body.toLowerCase().includes(term) ||
+        noteText(n).toLowerCase().includes(term) ||
         n.tags.some((tag) => tag.toLowerCase().includes(term))
       );
     });
   }, [notes, typeFilter, tagFilter, search]);
 
   const loading = notes === null || noteTypes === null;
+  const filtersActive =
+    typeFilter !== "All" || tagFilter !== "All" || search.trim() !== "";
+
+  const clearFilters = () => {
+    setTypeFilter("All");
+    setTagFilter("All");
+    setSearch("");
+  };
 
   return (
     <div>
-      {/* Page header */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-slate-900">Notes</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Meeting minutes, training takeaways and quick reminders.
-          </p>
-        </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={() => setEditorTarget("new")}
-            className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-700"
-          >
-            <PlusIcon className="h-4 w-4" />
-            New note
-          </button>
-        )}
-      </div>
+      <PageHeader
+        icon={<NotesIcon className="h-5 w-5" />}
+        title="Notes"
+        description="Meeting minutes, training takeaways and quick reminders."
+        count={notes?.length}
+        countLabel="notes saved"
+        actions={
+          canEdit && (
+            <Button
+              onClick={() => setEditorTarget("new")}
+              icon={<PlusIcon className="h-4 w-4" />}
+            >
+              New note
+            </Button>
+          )
+        }
+      />
 
       {/* Filters */}
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           {["All", ...(noteTypes ?? []).map((t) => t.name)].map((t) => (
-            <button
+            <FilterPill
               key={t}
-              type="button"
+              active={typeFilter === t}
+              count={
+                t === "All"
+                  ? notes?.length ?? 0
+                  : (notes ?? []).filter((n) => n.type === t).length
+              }
               onClick={() => setTypeFilter(t)}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
-                typeFilter === t
-                  ? "bg-navy-900 text-white shadow-sm"
-                  : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
-              }`}
             >
               {t}
-            </button>
+            </FilterPill>
           ))}
-          {canEdit && (
+          {isAdmin && (
             <button
               type="button"
               onClick={() => setManagingTypes(true)}
               title="Rename, add or delete note types"
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50"
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 transition hover:bg-indigo-50 hover:ring-indigo-300"
             >
               <PencilIcon className="h-3.5 w-3.5" />
               Edit
@@ -165,20 +195,17 @@ export function Notes() {
           )}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <div className="relative sm:w-64">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search title, body or tags…"
-              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-            />
-          </div>
+          <SearchInput
+            value={search}
+            onChange={setSearch}
+            placeholder="Search title, body or tags…"
+            className="sm:w-64"
+          />
           <select
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
             aria-label="Filter by tag"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:w-44"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm outline-none transition-all duration-150 hover:border-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:w-44"
           >
             <option value="All">All tags</option>
             {allTags.map((tag) => (
@@ -198,7 +225,7 @@ export function Notes() {
           description="Check your connection and Firestore rules, then reload the page."
         />
       ) : loading ? (
-        <Spinner label="Loading notes…" />
+        <SkeletonCards />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<NotesIcon className="h-7 w-7" />}
@@ -209,15 +236,19 @@ export function Notes() {
               : "Try a different type, tag or search term."
           }
           action={
-            notes.length === 0 && canEdit ? (
-              <button
-                type="button"
-                onClick={() => setEditorTarget("new")}
-                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-700"
-              >
-                <PlusIcon className="h-4 w-4" />
-                New note
-              </button>
+            notes.length === 0 ? (
+              canEdit ? (
+                <Button
+                  onClick={() => setEditorTarget("new")}
+                  icon={<PlusIcon className="h-4 w-4" />}
+                >
+                  New note
+                </Button>
+              ) : undefined
+            ) : filtersActive ? (
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
             ) : undefined
           }
         />
@@ -227,7 +258,8 @@ export function Notes() {
             <NoteCard
               key={note.id}
               note={note}
-              canEdit={canEdit}
+              canEdit={canEditItem(note)}
+              onCopy={() => void copyNote(note)}
               badgeClass={badgeByType.get(note.type) ?? FALLBACK_BADGE}
               onSeeMore={() => setViewTarget(note)}
               onEdit={() => setEditorTarget(note)}
@@ -243,6 +275,7 @@ export function Notes() {
         <NoteFormModal
           note={editorTarget === "new" ? null : editorTarget}
           noteTypes={noteTypes ?? []}
+          canAddTypes={isAdmin}
           onClose={() => setEditorTarget(null)}
         />
       )}
@@ -257,6 +290,7 @@ export function Notes() {
       {viewTarget && (
         <NoteViewModal
           note={viewTarget}
+          onCopy={() => void copyNote(viewTarget)}
           badgeClass={badgeByType.get(viewTarget.type) ?? FALLBACK_BADGE}
           onClose={() => setViewTarget(null)}
           onImageClick={setLightboxUrl}
@@ -287,6 +321,7 @@ interface NoteCardProps {
   note: Note;
   canEdit: boolean;
   badgeClass: string;
+  onCopy: () => void;
   onSeeMore: () => void;
   onEdit: () => void;
   onDelete: () => void;
@@ -297,16 +332,18 @@ function NoteCard({
   note,
   canEdit,
   badgeClass,
+  onCopy,
   onSeeMore,
   onEdit,
   onDelete,
   onImageClick,
 }: NoteCardProps) {
-  const truncated = isTruncated(note.body);
+  const plainBody = noteText(note);
+  const truncated = isTruncated(plainBody);
   const imageIds = note.imageIds ?? [];
 
   return (
-    <article className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:shadow-md">
+    <article className="surface animate-fade-in flex flex-col p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span
@@ -319,35 +356,32 @@ function NoteCard({
             {formatDate(note.date)}
           </span>
         </div>
-        {canEdit && (
-          <div className="flex gap-0.5">
-            <button
-              type="button"
-              aria-label="Edit note"
-              onClick={onEdit}
-              className="rounded-md p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-            >
-              <PencilIcon className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              aria-label="Delete note"
-              onClick={onDelete}
-              className="rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-            >
-              <TrashIcon className="h-4 w-4" />
-            </button>
-          </div>
-        )}
+        <div className="flex gap-0.5">
+          {note.body && (
+            <IconButton label="Copy note" onClick={onCopy}>
+              <CopyIcon className="h-4 w-4" />
+            </IconButton>
+          )}
+          {canEdit && (
+            <>
+              <IconButton label="Edit note" onClick={onEdit}>
+                <PencilIcon className="h-4 w-4" />
+              </IconButton>
+              <IconButton label="Delete note" tone="danger" onClick={onDelete}>
+                <TrashIcon className="h-4 w-4" />
+              </IconButton>
+            </>
+          )}
+        </div>
       </div>
 
       <h3 className="mt-2 break-words text-sm font-semibold text-slate-900">
         {note.title}
       </h3>
 
-      {note.body && (
+      {plainBody && (
         <p className="mt-1.5 line-clamp-5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-600">
-          {note.body}
+          {plainBody}
         </p>
       )}
 
@@ -402,6 +436,7 @@ function NoteCard({
 interface NoteViewModalProps {
   note: Note;
   badgeClass: string;
+  onCopy: () => void;
   onClose: () => void;
   onImageClick: (url: string) => void;
 }
@@ -409,6 +444,7 @@ interface NoteViewModalProps {
 function NoteViewModal({
   note,
   badgeClass,
+  onCopy,
   onClose,
   onImageClick,
 }: NoteViewModalProps) {
@@ -426,13 +462,30 @@ function NoteViewModal({
           <CalendarIcon className="h-3.5 w-3.5" />
           {formatDate(note.date)}
         </span>
+        {note.body && (
+          <Button
+            size="sm"
+            variant="soft"
+            onClick={onCopy}
+            icon={<CopyIcon className="h-3.5 w-3.5" />}
+            className="ml-auto"
+          >
+            Copy
+          </Button>
+        )}
       </div>
 
-      {note.body && (
-        <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
-          {note.body}
-        </p>
-      )}
+      {note.body &&
+        (note.bodyIsHtml ? (
+          <div
+            className="rich-content mt-3 break-words text-sm leading-relaxed text-slate-700"
+            dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(note.body) }}
+          />
+        ) : (
+          <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
+            {note.body}
+          </p>
+        ))}
 
       {imageIds.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2">
